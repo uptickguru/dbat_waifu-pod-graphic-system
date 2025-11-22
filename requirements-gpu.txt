@@ -1,0 +1,12 @@
+# GPU-specific requirements
+-r requirements.txt
+
+# GPU acceleration
+torch[cuda]==2.1.0
+torchvision[cuda]==0.16.0
+xformers==0.0.22
+# CUDA monitoring
+pynvml==11.5.0
+gpustat==1.1.1
+# Additional GPU tools
+cupy-cuda12x==12.3.0

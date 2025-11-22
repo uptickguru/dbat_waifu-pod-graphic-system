@@ -1,0 +1,73 @@
+{
+  "db_path": "data/lora_training.db",
+  "training_dir": "training/lora",
+  "output_dir": "models/lora",
+  "min_rating": 0.8,
+  "person_grading_enabled": true,
+  "person_grading_threshold": 0.7,
+  "person_grading_sample_size": 50,
+  "training_epochs": 10,
+  "learning_rate": 1e-4,
+  "batch_size": 4,
+  "rank": 32,
+  "alpha": 16,
+  "target_modules": ["to_k", "to_q", "to_v", "to_out.0"],
+  "base_model": "stabilityai/stable-diffusion-xl-base-1.0",
+  "validation_split": 0.2,
+  "auto_train": true,
+  "train_frequency_hours": 24,
+  "max_training_images": 200,
+  "person_grading_interface": {
+    "port": 8080,
+    "web_interface": false,
+    "cli_interface": true
+  },
+  "training_parameters": {
+    "resolution": 1024,
+    "center_crop": true,
+    "random_flip": true,
+    "max_grad_norm": 1.0,
+    "mixed_precision": "fp16",
+    "gradient_checkpointing": true,
+    "use_8bit_adam": true,
+    "enable_xformers_memory_efficient_attention": true,
+    "seed": 42,
+    "validation_prompt": "beautiful waifu, high quality, detailed",
+    "num_validation_images": 4,
+    "validation_steps": 100,
+    "checkpointing_steps": 500,
+    "logging_dir": "logs",
+    "report_to": "tensorboard"
+  },
+  "content_filters": {
+    "max_adult_score": 0.01,
+    "min_technical_score": 0.7,
+    "min_aesthetic_score": 0.6,
+    "content_types": ["family_safe"],
+    "exclude_distorted": true,
+    "require_clear_faces": false
+  },
+  "caption_generation": {
+    "style_tags": ["anime", "waifu", "detailed", "high quality"],
+    "content_based_captions": true,
+    "metadata_inclusion": true,
+    "prompt_templates": {
+      "anime": "anime style, beautiful character, detailed, high quality",
+      "fairy": "fairy waifu, magical, ethereal, beautiful, detailed",
+      "wizard": "wizard waifu, magical, mystical, detailed, fantasy",
+      "default": "beautiful waifu, high quality, detailed, aesthetic"
+    }
+  },
+  "quality_control": {
+    "min_person_grade": 0.6,
+    "max_variance_from_ai": 0.3,
+    "require_consensus": false,
+    "multiple_graders": false,
+    "grading_criteria": [
+      "visual_appeal",
+      "technical_quality",
+      "style_consistency",
+      "training_suitability"
+    ]
+  }
+}

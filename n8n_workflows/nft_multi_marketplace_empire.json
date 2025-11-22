@@ -1,0 +1,774 @@
+{
+  "name": "NFT Multi-Marketplace Empire - Complete Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "nft-cron-trigger",
+      "name": "NFT Evaluation Cron",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [100, 100]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/nft/candidates",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "queryParameters": {
+            "parameters": [
+              {
+                "name": "min_quality_score",
+                "value": "0.8"
+              },
+              {
+                "name": "max_adult_score",
+                "value": "0.01"
+              },
+              {
+                "name": "content_type",
+                "value": "family_safe"
+              }
+            ]
+          }
+        }
+      },
+      "id": "get-nft-candidates",
+      "name": "Get NFT Candidates",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [300, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.candidates.length }}",
+              "operation": "greaterThan",
+              "value2": "0"
+            }
+          ]
+        }
+      },
+      "id": "candidates-available",
+      "name": "Candidates Available?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [500, 100]
+    },
+    {
+      "parameters": {
+        "functionCode": "const candidates = $json.candidates || [];\nconst evaluated = [];\n\n// NFT-specific evaluation criteria\ncandidates.forEach(candidate => {\n  let score = 0;\n  \n  // Quality scoring (40% weight)\n  score += candidate.quality_score * 0.4;\n  \n  // Aesthetic scoring (30% weight)\n  score += candidate.aesthetic_score * 0.3;\n  \n  // Technical scoring (20% weight)\n  score += candidate.technical_score * 0.2;\n  \n  // Rarity factors (10% weight)\n  const rarity_bonus = candidate.metadata?.rarity_score || 0;\n  score += rarity_bonus * 0.1;\n  \n  // Content type bonuses\n  if (candidate.content_type === 'family_safe' && candidate.adult_score < 0.005) {\n    score += 0.1; // Bonus for ultra-clean content\n  }\n  \n  // Minimum threshold for NFT consideration\n  if (score >= 0.75) {\n    evaluated.push({\n      ...candidate,\n      nft_score: Math.min(score, 1.0),\n      estimated_value: calculate_estimated_value(score, candidate)\n    });\n  }\n});\n\nfunction calculate_estimated_value(nft_score, candidate) {\n  // Base value calculation\n  let base_value = 0.05; // 0.05 ETH minimum\n  \n  // Quality multiplier\n  base_value *= (1 + (nft_score - 0.5) * 2);\n  \n  // Aesthetic premium\n  base_value *= (1 + (candidate.aesthetic_score - 0.5) * 1.5);\n  \n  // Content type premium\n  if (candidate.content_type === 'family_safe') {\n    base_value *= 1.2; // Higher value for family-safe content\n  }\n  \n  // Rarity premium\n  const rarity = candidate.metadata?.rarity_score || 0;\n  base_value *= (1 + rarity * 0.5);\n  \n  // Ensure reasonable bounds\n  return Math.max(0.01, Math.min(base_value, 2.0)); // 0.01 to 2.0 ETH\n}\n\nreturn evaluated;"
+      },
+      "id": "evaluate-nft-potential",
+      "name": "Evaluate NFT Potential",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [700, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.length }}",
+              "operation": "greaterThan",
+              "value2": "0"
+            }
+          ]
+        }
+      },
+      "id": "qualified-nfts",
+      "name": "Qualified NFTs?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [900, 100]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/nft/verify",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "candidates",
+                "value": "={{ JSON.stringify($json) }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "blockchain-verification",
+      "name": "Blockchain Verification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1100, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.verified.length }}",
+              "operation": "greaterThan",
+              "value2": "0"
+            }
+          ]
+        }
+      },
+      "id": "verified-nfts",
+      "name": "Verified NFTs?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1300, 100]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/nft/mint",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "candidates",
+                "value": "={{ JSON.stringify($json.verified) }}"
+              },
+              {
+                "name": "primary_marketplace",
+                "value": "opensea"
+              },
+              {
+                "name": "minting_strategy",
+                "value": "batch"
+              }
+            ]
+          }
+        }
+      },
+      "id": "mint-on-opensea",
+      "name": "Mint on OpenSea (Premium)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1500, -200]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/nft/mint",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "candidates",
+                "value": "={{ JSON.stringify($json.verified) }}"
+              },
+              {
+                "name": "primary_marketplace",
+                "value": "looksrare"
+              },
+              {
+                "name": "minting_strategy",
+                "value": "economy"
+              }
+            ]
+          }
+        }
+      },
+      "id": "mint-on-looksrare",
+      "name": "Mint on LooksRare (Economy)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1500, 100]
+    },
+    {
+      "parameters": {
+        "functionCode": "const minted = $json.minted || [];\nconst listings = [];\n\nminted.forEach(nft => {\n  // Dynamic pricing based on NFT score and market conditions\n  const base_price = nft.estimated_value;\n  const score_multiplier = 1 + (nft.nft_score - 0.75) * 2;\n  \n  // Market condition adjustments (mock data)\n  const market_multiplier = 1.1; // Current market is favorable\n  \n  // Platform-specific pricing\n  const opensea_price = base_price * score_multiplier * market_multiplier;\n  const looksrare_price = opensea_price * 0.95; // 5% cheaper on LooksRare\n  \n  listings.push({\n    minting_id: nft.minting_id,\n    nft_data: nft,\n    opensea: {\n      price_eth: Math.round(opensea_price * 10000) / 10000, // 4 decimal places\n      marketplace: 'opensea',\n      strategy: 'premium_pricing'\n    },\n    looksrare: {\n      price_eth: Math.round(looksrare_price * 10000) / 10000,\n      marketplace: 'looksrare',\n      strategy: 'competitive_pricing'\n    }\n  });\n});\n\nreturn listings;"
+      },
+      "id": "calculate-pricing",
+      "name": "Calculate Dynamic Pricing",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1700, 100]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/nft/list",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "listings",
+                "value": "={{ JSON.stringify($json) }}"
+              },
+              {
+                "name": "cross_listing",
+                "value": "true"
+              },
+              {
+                "name": "royalty_percentage",
+                "value": "5"
+              }
+            ]
+          }
+        }
+      },
+      "id": "cross-list-nfts",
+      "name": "Cross-List NFTs (Multi-Market)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1900, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.listing_results.length }}",
+              "operation": "greaterThan",
+              "value2": "0"
+            }
+          ]
+        }
+      },
+      "id": "listings-success",
+      "name": "Listings Successful?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [2100, 100]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/nft/auction",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "premium_nfts",
+                "value": "={{ JSON.stringify($json.listing_results.filter(nft => nft.nft_score >= 0.9)) }}"
+              },
+              {
+                "name": "auction_duration_hours",
+                "value": "72"
+              },
+              {
+                "name": "reserve_price_multiplier",
+                "value": "1.5"
+              }
+            ]
+          }
+        }
+      },
+      "id": "setup-auctions",
+      "name": "Setup Premium Auctions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [2300, -200]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/nft/verify-authenticity",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "listed_nfts",
+                "value": "={{ JSON.stringify($json.listing_results) }}"
+              },
+              {
+                "name": "verification_level",
+                "value": "comprehensive"
+              }
+            ]
+          }
+        }
+      },
+      "id": "authenticity-verification",
+      "name": "Authenticity Verification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [2300, 100]
+    },
+    {
+      "parameters": {
+        "functionCode": "const results = $json.listing_results || [];\nconst summary = {\n  total_listed: results.length,\n  opensea: { count: 0, total_value: 0, avg_price: 0 },\n  looksrare: { count: 0, total_value: 0, avg_price: 0 },\n  auctions: 0,\n  cross_listed: 0,\n  verification_passed: 0\n};\n\nresults.forEach(result => {\n  if (result.marketplace === 'opensea') {\n    summary.opensea.count++;\n    summary.opensea.total_value += result.price_eth;\n  } else if (result.marketplace === 'looksrare') {\n    summary.looksrare.count++;\n    summary.looksrare.total_value += result.price_eth;\n  }\n  \n  if (result.is_auction) summary.auctions++;\n  if (result.cross_listed) summary.cross_listed++;\n  if (result.verification_passed) summary.verification_passed++;\n});\n\n// Calculate averages\nsummary.opensea.avg_price = summary.opensea.count > 0 ? summary.opensea.total_value / summary.opensea.count : 0;\nsummary.looksrare.avg_price = summary.looksrare.count > 0 ? summary.looksrare.total_value / summary.looksrare.count : 0;\n\n// Total estimated value\nsummary.total_estimated_value = summary.opensea.total_value + summary.looksrare.total_value;\n\nreturn {\n  summary: summary,\n  detailed_results: results,\n  timestamp: new Date().toISOString(),\n  next_actions: ['monitor_sales', 'adjust_pricing', 'create_new_batch']\n};"
+      },
+      "id": "generate-summary",
+      "name": "Generate Listing Summary",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [2500, 100]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/nft/monitor-sales",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "listing_ids",
+                "value": "={{ JSON.stringify($json.detailed_results.map(r => r.listing_id)) }}"
+              },
+              {
+                "name": "monitoring_duration_hours",
+                "value": "168"
+              }
+            ]
+          }
+        }
+      },
+      "id": "setup-sales-monitoring",
+      "name": "Setup Sales Monitoring",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [2700, 100]
+    },
+    {
+      "parameters": {
+        "channel": "nft-empire",
+        "text": "🎨 **NFT Empire Update**\\n\\n✅ **New Listings**: {{ $json.summary.total_listed }} NFTs\\n💰 **Total Value**: {{ $json.summary.total_estimated_value.toFixed(3) }} ETH\\n\\n📊 **Marketplace Breakdown:**\\n🔵 **OpenSea**: {{ $json.summary.opensea.count }} items (avg {{ $json.summary.opensea.avg_price.toFixed(3) }} ETH)\\n🟣 **LooksRare**: {{ $json.summary.looksrare.count }} items (avg {{ $json.summary.looksrare.avg_price.toFixed(3) }} ETH)\\n\\n⚡ **Special Features:**\\n🎯 **Cross-listed**: {{ $json.summary.cross_listed }} items\\n🏆 **Premium Auctions**: {{ $json.summary.auctions }} items\\n🔍 **Verified Authentic**: {{ $json.summary.verification_passed }} items\\n\\n📈 **Next Actions**: {{ $json.next_actions.join(', ') }}"
+      },
+      "id": "send-nft-discord-notification",
+      "name": "Send NFT Discord Notification",
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 1,
+      "position": [2900, 100]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/nft/analytics",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "session_data",
+                "value": "={{ JSON.stringify($json) }}"
+              },
+              {
+                "name": "market_analysis",
+                "value": "true"
+              }
+            ]
+          }
+        }
+      },
+      "id": "update-nft-analytics",
+      "name": "Update NFT Analytics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [3100, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.auctions.length }}",
+              "operation": "greaterThan",
+              "value2": "0"
+            }
+          ]
+        }
+      },
+      "id": "auctions-available",
+      "name": "Auctions Available?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [2300, -400]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/nft/schedule-auction-reminders",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "auction_ids",
+                "value": "={{ JSON.stringify($json.auctions.map(a => a.auction_id)) }}"
+              },
+              {
+                "name": "reminder_schedule",
+                "value": "[24, 6, 1]"
+              }
+            ]
+          }
+        }
+      },
+      "id": "schedule-auction-reminders",
+      "name": "Schedule Auction Reminders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [2500, -400]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/nft/anti-fraud-scan",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "image_hashes",
+                "value": "={{ JSON.stringify($json.detailed_results.map(r => r.image_hash)) }}"
+              },
+              {
+                "name": "blockchain_networks",
+                "value": "[\"ethereum\", \"polygon\", \"arbitrum\"]"
+              }
+            ]
+          }
+        }
+      },
+      "id": "anti-fraud-scan",
+      "name": "Anti-Fraud Blockchain Scan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [2700, -200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.fraud_detected.length }}",
+              "operation": "greaterThan",
+              "value2": "0"
+            }
+          ]
+        }
+      },
+      "id": "fraud-detected",
+      "name": "Fraud Detected?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [2900, -200]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/nft/handle-fraud",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "fraudulent_items",
+                "value": "={{ JSON.stringify($json.fraud_detected) }}"
+              },
+              {
+                "name": "action",
+                "value": "delist_and_report"
+              }
+            ]
+          }
+        }
+      },
+      "id": "handle-fraud",
+      "name": "Handle Fraudulent Items",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [3100, -200]
+    }
+  ],
+  "connections": {
+    "nft-cron-trigger": {
+      "main": [
+        [
+          {
+            "node": "get-nft-candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get-nft-candidates": {
+      "main": [
+        [
+          {
+            "node": "candidates-available",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "candidates-available": {
+      "main": [
+        [
+          {
+            "node": "evaluate-nft-potential",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "evaluate-nft-potential": {
+      "main": [
+        [
+          {
+            "node": "qualified-nfts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "qualified-nfts": {
+      "main": [
+        [
+          {
+            "node": "blockchain-verification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "blockchain-verification": {
+      "main": [
+        [
+          {
+            "node": "verified-nfts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "verified-nfts": {
+      "main": [
+        [
+          {
+            "node": "mint-on-opensea",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "mint-on-looksrare",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "mint-on-opensea": {
+      "main": [
+        [
+          {
+            "node": "calculate-pricing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "mint-on-looksrare": {
+      "main": [
+        [
+          {
+            "node": "calculate-pricing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "calculate-pricing": {
+      "main": [
+        [
+          {
+            "node": "cross-list-nfts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "cross-list-nfts": {
+      "main": [
+        [
+          {
+            "node": "listings-success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "listings-success": {
+      "main": [
+        [
+          {
+            "node": "setup-auctions",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "authenticity-verification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "setup-auctions": {
+      "main": [
+        [
+          {
+            "node": "schedule-auction-reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "authenticity-verification": {
+      "main": [
+        [
+          {
+            "node": "anti-fraud-scan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "schedule-auction-reminders": {
+      "main": [
+        [
+          {
+            "node": "generate-summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "anti-fraud-scan": {
+      "main": [
+        [
+          {
+            "node": "fraud-detected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "fraud-detected": {
+      "main": [
+        [
+          {
+            "node": "handle-fraud",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "generate-summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "handle-fraud": {
+      "main": [
+        [
+          {
+            "node": "generate-summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "generate-summary": {
+      "main": [
+        [
+          {
+            "node": "setup-sales-monitoring",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "setup-sales-monitoring": {
+      "main": [
+        [
+          {
+            "node": "send-nft-discord-notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "send-nft-discord-notification": {
+      "main": [
+        [
+          {
+            "node": "update-nft-analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "id": "nft-multi-marketplace-empire",
+  "tags": [
+    "nft",
+    "opensea",
+    "looksrare",
+    "ethereum",
+    "blockchain",
+    "minting",
+    "marketplace",
+    "auction",
+    "verification",
+    "anti-fraud"
+  ]
+}

@@ -1,0 +1,472 @@
+{
+  "name": "POD Campaign Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "updated",
+              "hoursAgo": 1
+            }
+          ]
+        }
+      },
+      "id": "trending-trigger",
+      "name": "Trending Topic Monitor",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:3000/api/pod/campaign/start",
+        "method": "POST",
+        "body": "={{ JSON.stringify({ topic_id: $json.topic_id, trending_topic: $json.topic, satirical_angle: $json.satirical_angle, virality_score: $json.virality_score, source: $json.source }) }}",
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "id": "start-campaign",
+      "name": "Start POD Campaign",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.virality_score }}",
+              "operation": "larger",
+              "value2": 70
+            }
+          ]
+        }
+      },
+      "id": "virality-check",
+      "name": "Virality Check",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const artPrompt = `Create satirical artwork about: ${$json.topic}. Satirical angle: ${$json.satirical_angle}. Style: modern, bold colors, meme-worthy, suitable for t-shirts and mugs. Include text elements if appropriate.`;\n\nreturn {\n  art_prompt: artPrompt,\n  campaign_id: $json.campaign_id,\n  topic: $json.topic,\n  satirical_angle: $json.satirical_angle,\n  product_types: ['tshirt', 'mug', 'poster'],\n  style_preferences: {\n    colors: 'bold, contrasting',\n    typography: 'modern, readable',\n    mood: 'humorous, eye-catching'\n  }\n};"
+      },
+      "id": "generate-art-prompt",
+      "name": "Generate Art Prompt",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:3000/api/art/generate",
+        "method": "POST",
+        "body": "={{ JSON.stringify({ prompt: $json.art_prompt, campaign_id: $json.campaign_id, product_types: $json.product_types, style: $json.style_preferences }) }}",
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "id": "generate-artwork",
+      "name": "Generate Artwork",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1050, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.status }}",
+              "operation": "equals",
+              "value2": "completed"
+            }
+          ]
+        }
+      },
+      "id": "artwork-completed-check",
+      "name": "Artwork Completed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:3000/api/pod/design/ready",
+        "method": "POST",
+        "body": "={{ JSON.stringify({ campaign_id: $json.campaign_id, design_assets: $json.assets, product_types: $json.product_types, satirical_copy: $json.copy }) }}",
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "id": "notify-design-ready",
+      "name": "Notify Design Ready",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1450, 300]
+    },
+    {
+      "parameters": {
+        "triggerTimes": {
+          "item": [
+            {
+              "hour": 9,
+              "minute": 0
+            }
+          ]
+        }
+      },
+      "id": "daily-promotion-trigger",
+      "name": "Daily Promotion Trigger",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [250, 600]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:3000/api/pod/products/recent",
+        "method": "GET",
+        "queryParameters": {
+          "days": "1",
+          "limit": "10"
+        }
+      },
+      "id": "get-recent-products",
+      "name": "Get Recent Products",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [450, 600]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "array": [
+            {
+              "value1": "={{ $json.products }}",
+              "operation": "notEmpty"
+            }
+          ]
+        }
+      },
+      "id": "products-exist-check",
+      "name": "Products Exist?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [650, 600]
+    },
+    {
+      "parameters": {
+        "functionCode": "const products = $json.products || [];\nconst socialContent = products.map(product => {\n  const hashtags = product.tags ? product.tags.slice(0, 5).join(' ') : '#satirical #fashion #trending';\n  return {\n    platform: 'twitter',\n    content: `🔥 New satirical design: ${product.title} ${hashtags}`,\n    image_url: product.mockup_url,\n    product_url: product.product_url,\n    campaign_id: product.campaign_id\n  };\n});\n\nreturn socialContent;"
+      },
+      "id": "create-social-content",
+      "name": "Create Social Content",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [850, 600]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:3000/api/social/publish",
+        "method": "POST",
+        "body": "={{ JSON.stringify({ content: $json.content, platform: $json.platform, image_url: $json.image_url, product_url: $json.product_url, campaign_id: $json.campaign_id }) }}",
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "id": "publish-social-media",
+      "name": "Publish Social Media",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1050, 600]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.status }}",
+              "operation": "equals",
+              "value2": "failed"
+            }
+          ]
+        }
+      },
+      "id": "upload-failed-check",
+      "name": "Upload Failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1250, 100]
+    },
+    {
+      "parameters": {
+        "functionCode": "return {\n  error_message: $json.error || 'Unknown upload error',\n  campaign_id: $json.campaign_id,\n  provider: $json.provider,\n  retry_count: ($json.retry_count || 0) + 1\n};"
+      },
+      "id": "format-error-data",
+      "name": "Format Error Data",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1450, 100]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:3000/api/pod/campaign/failed",
+        "method": "POST",
+        "body": "={{ JSON.stringify({ campaign_id: $json.campaign_id, provider: $json.provider, error_message: $json.error_message, retry_count: $json.retry_count }) }}",
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "id": "notify-failure",
+      "name": "Notify Failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1650, 100]
+    },
+    {
+      "parameters": {
+        "triggerTimes": {
+          "item": [
+            {
+              "hour": 18,
+              "minute": 0
+            }
+          ]
+        }
+      },
+      "id": "analytics-trigger",
+      "name": "Analytics Collection Trigger",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [250, 900]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:3000/api/pod/analytics/daily",
+        "method": "GET",
+        "queryParameters": {
+          "date": "={{ $today.format('YYYY-MM-DD') }}"
+        }
+      },
+      "id": "collect-analytics",
+      "name": "Collect Daily Analytics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [450, 900]
+    },
+    {
+      "parameters": {
+        "functionCode": "const analytics = $json.analytics || {};\nconst summary = {\n  total_campaigns: analytics.total_campaigns || 0,\n  successful_uploads: analytics.successful_uploads || 0,\n  failed_uploads: analytics.failed_uploads || 0,\n  total_products: analytics.total_products || 0,\n  revenue_potential: analytics.revenue_potential || 0,\n  top_performing_providers: analytics.top_providers || [],\n  trending_topics: analytics.trending_topics || []\n};\n\nreturn summary;"
+      },
+      "id": "format-analytics",
+      "name": "Format Analytics",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [650, 900]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:3000/api/notifications/slack",
+        "method": "POST",
+        "body": "={{ JSON.stringify({ message: `📊 POD Daily Report: ${$json.total_campaigns} campaigns, ${$json.total_products} products, $${$json.revenue_potential.toFixed(2)} potential revenue`, type: 'daily_analytics', data: $json }) }}",
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "id": "send-analytics-notification",
+      "name": "Send Analytics Notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [850, 900]
+    }
+  ],
+  "connections": {
+    "trending-trigger": {
+      "main": [
+        [
+          {
+            "node": "start-campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "start-campaign": {
+      "main": [
+        [
+          {
+            "node": "virality-check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "virality-check": {
+      "main": [
+        [
+          {
+            "node": "generate-art-prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "generate-art-prompt": {
+      "main": [
+        [
+          {
+            "node": "generate-artwork",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "generate-artwork": {
+      "main": [
+        [
+          {
+            "node": "artwork-completed-check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "artwork-completed-check": {
+      "main": [
+        [
+          {
+            "node": "notify-design-ready",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "upload-failed-check",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "upload-failed-check": {
+      "main": [
+        [
+          {
+            "node": "format-error-data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "format-error-data": {
+      "main": [
+        [
+          {
+            "node": "notify-failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "daily-promotion-trigger": {
+      "main": [
+        [
+          {
+            "node": "get-recent-products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get-recent-products": {
+      "main": [
+        [
+          {
+            "node": "products-exist-check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "products-exist-check": {
+      "main": [
+        [
+          {
+            "node": "create-social-content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "create-social-content": {
+      "main": [
+        [
+          {
+            "node": "publish-social-media",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "analytics-trigger": {
+      "main": [
+        [
+          {
+            "node": "collect-analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "collect-analytics": {
+      "main": [
+        [
+          {
+            "node": "format-analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "format-analytics": {
+      "main": [
+        [
+          {
+            "node": "send-analytics-notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "timezone": "America/New_York",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "executionTimeout": 3600,
+    "maxExecutionTimeout": 7200
+  },
+  "id": "pod-campaign-workflow",
+  "tags": ["pod", "campaign", "automation", "print-on-demand"]
+}

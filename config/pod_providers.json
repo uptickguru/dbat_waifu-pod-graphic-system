@@ -1,0 +1,114 @@
+{
+  "pod_providers": {
+    "printify": {
+      "name": "Printify",
+      "enabled": true,
+      "priority": 1,
+      "base_url": "https://api.printify.com/v1",
+      "rate_limit": 100,
+      "retry_attempts": 3,
+      "timeout": 30,
+      "supported_products": [
+        "tshirt", "mug", "poster", "hoodie", "tote_bag", "pillow", "phone_case", "sticker"
+      ],
+      "shipping_zones": ["US", "EU", "UK", "CA", "AU"],
+      "pricing_tiers": {
+        "tshirt": { "base_cost": 8.50, "suggested_retail": 24.99 },
+        "mug": { "base_cost": 6.50, "suggested_retail": 16.99 },
+        "poster": { "base_cost": 9.00, "suggested_retail": 19.99 },
+        "hoodie": { "base_cost": 18.00, "suggested_retail": 39.99 }
+      },
+      "quality_rating": 4.5,
+      "production_time": "2-7 business days",
+      "api_features": {
+        "mockup_generation": true,
+        "variant_support": true,
+        "bulk_upload": true,
+        "order_tracking": true,
+        "webhook_support": true
+      }
+    },
+    "printful": {
+      "name": "Printful",
+      "enabled": true,
+      "priority": 2,
+      "base_url": "https://api.printful.com",
+      "rate_limit": 120,
+      "retry_attempts": 3,
+      "timeout": 30,
+      "supported_products": [
+        "tshirt", "mug", "poster", "hoodie", "tote_bag", "pillow", "phone_case", "sticker"
+      ],
+      "shipping_zones": ["US", "EU", "UK", "CA", "AU", "MX", "BR", "JP"],
+      "pricing_tiers": {
+        "tshirt": { "base_cost": 9.25, "suggested_retail": 26.99 },
+        "mug": { "base_cost": 7.00, "suggested_retail": 17.99 },
+        "poster": { "base_cost": 10.50, "suggested_retail": 21.99 },
+        "hoodie": { "base_cost": 19.50, "suggested_retail": 42.99 }
+      },
+      "quality_rating": 4.7,
+      "production_time": "2-5 business days",
+      "api_features": {
+        "mockup_generation": true,
+        "variant_support": true,
+        "bulk_upload": true,
+        "order_tracking": true,
+        "webhook_support": true,
+        "warehouse_integration": true
+      }
+    },
+    "gelato": {
+      "name": "Gelato",
+      "enabled": true,
+      "priority": 3,
+      "base_url": "https://api.gelato.com/v1",
+      "rate_limit": 80,
+      "retry_attempts": 3,
+      "timeout": 30,
+      "supported_products": [
+        "tshirt", "mug", "poster", "hoodie", "tote_bag", "phone_case"
+      ],
+      "shipping_zones": ["US", "EU", "UK", "CA", "AU", "APAC"],
+      "pricing_tiers": {
+        "tshirt": { "base_cost": 7.80, "suggested_retail": 22.99 },
+        "mug": { "base_cost": 5.90, "suggested_retail": 15.99 },
+        "poster": { "base_cost": 8.50, "suggested_retail": 18.99 },
+        "hoodie": { "base_cost": 16.50, "suggested_retail": 37.99 }
+      },
+      "quality_rating": 4.3,
+      "production_time": "1-6 business days",
+      "api_features": {
+        "mockup_generation": true,
+        "variant_support": true,
+        "bulk_upload": false,
+        "order_tracking": true,
+        "webhook_support": false,
+        "global_production": true
+      }
+    }
+  },
+  "campaign_settings": {
+    "auto_select_providers": true,
+    "provider_selection_criteria": {
+      "quality_weight": 0.4,
+      "price_weight": 0.3,
+      "shipping_speed_weight": 0.2,
+      "geographic_coverage_weight": 0.1
+    },
+    "default_products": ["tshirt", "mug", "poster"],
+    "pricing_strategy": {
+      "markup_percentage": 65,
+      "minimum_profit_margin": 8.00,
+      "competitive_pricing": true
+    },
+    "quality_threshold": 4.0,
+    "max_providers_per_product": 2
+  },
+  "integration_settings": {
+    "parallel_upload": true,
+    "retry_failed_uploads": true,
+    "auto_publish": true,
+    "create_mockups": true,
+    "validate_products": true
+  }
+}

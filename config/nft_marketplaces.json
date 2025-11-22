@@ -1,0 +1,117 @@
+{
+  "opensea": {
+    "api_key": "YOUR_OPENSEA_API_KEY",
+    "wallet_address": "YOUR_ETHEREUM_WALLET_ADDRESS",
+    "private_key": "YOUR_PRIVATE_KEY",
+    "contract_address": "0x...", // Your NFT contract address
+    "network": "ethereum",
+    "gas_strategy": "medium",
+    "listing_duration_days": 30,
+    "royalty_percentage": 5.0,
+    "collection_name": "Waifu Empire Collection",
+    "collection_description": "Premium AI-generated waifu characters",
+    "collection_symbol": "WEC",
+    "featured": true,
+    "verified": false
+  },
+  "looksrare": {
+    "api_key": "YOUR_LOOKSRARE_API_KEY",
+    "wallet_address": "YOUR_ETHEREUM_WALLET_ADDRESS",
+    "private_key": "YOUR_PRIVATE_KEY",
+    "contract_address": "0x...", // Your NFT contract address
+    "network": "ethereum",
+    "gas_strategy": "fast",
+    "listing_duration_days": 30,
+    "royalty_percentage": 5.0,
+    "collection_name": "Waifu Empire - Budget Series",
+    "collection_description": "High-quality waifu NFTs at affordable prices",
+    "featured": false,
+    "verified": false
+  },
+  "ipfs": {
+    "host": "/ip4/127.0.0.1/tcp/5001/http",
+    "timeout": 30,
+    "fallback_local": true
+  },
+  "blockchain": {
+    "networks": ["ethereum", "polygon", "arbitrum"],
+    "verification_enabled": true,
+    "duplicate_detection": true,
+    "history_tracking": true,
+    "ownership_verification": true,
+    "mainnet_provider": "https://mainnet.infura.io/v3/YOUR_PROJECT_ID",
+    "polygon_provider": "https://polygon-mainnet.g.alchemy.com/v2/YOUR_API_KEY",
+    "arbitrum_provider": "https://arb1.arbitrum.io/rpc"
+  },
+  "pricing": {
+    "strategy": "dynamic",
+    "base_price_eth": 0.05,
+    "quality_multiplier": 2.0,
+    "aesthetic_multiplier": 1.5,
+    "rarity_multiplier": 0.5,
+    "content_premium": 1.2,
+    "market_adjustment": 1.1,
+    "min_price_eth": 0.01,
+    "max_price_eth": 2.0,
+    "auction_reserve_multiplier": 1.5,
+    "auction_duration_hours": 72
+  },
+  "quality_thresholds": {
+    "min_quality_score": 0.8,
+    "min_aesthetic_score": 0.7,
+    "min_technical_score": 0.8,
+    "max_adult_score": 0.01,
+    "content_type": "family_safe",
+    "require_unique": true,
+    "anti_fraud_enabled": true
+  },
+  "automation": {
+    "auto_mint_threshold": 0.9,
+    "auto_list_enabled": true,
+    "cross_listing_enabled": true,
+    "auction_premium_threshold": 0.95,
+    "verification_before_mint": true,
+    "monitoring_interval_hours": 6,
+    "price_adjustment_enabled": true,
+    "dynamic_pricing": true
+  },
+  "market_analysis": {
+    "track_floor_prices": true,
+    "track_volume": true,
+    "competitor_analysis": true,
+    "trend_following": true,
+    "seasonal_adjustments": true,
+    "market_sentiment": true
+  },
+  "notifications": {
+    "discord_webhook": "YOUR_DISCORD_WEBHOOK_URL",
+    "sale_notifications": true,
+    "listing_notifications": true,
+    "auction_notifications": true,
+    "fraud_alerts": true,
+    "price_change_alerts": true
+  },
+  "analytics": {
+    "track_conversion_rates": true,
+    "track_platform_performance": true,
+    "revenue_tracking": true,
+    "cost_analysis": true,
+    "roi_calculation": true,
+    "market_share_analysis": true
+  },
+  "security": {
+    "wallet_encryption": true,
+    "api_key_rotation": false,
+    "rate_limiting": true,
+    "fraud_detection": true,
+    "duplicate_prevention": true,
+    "blockchain_verification": true
+  },
+  "governance": {
+    "smart_contract_upgradeable": false,
+    "multi_sig_wallet": true,
+    "dao_integration": false,
+    "community_voting": false,
+    "royalty_distribution": true
+  }
+}

@@ -1,0 +1,659 @@
+{
+  "name": "Waifu Content Empire - Complete Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "cron-trigger",
+      "name": "GPU Check Cron",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [100, 100]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/gpu/status",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "get-gpu-status",
+      "name": "Get GPU Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [300, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.idle_gpus.length }}",
+              "operation": "notEqual",
+              "value2": "0"
+            }
+          ]
+        }
+      },
+      "id": "check-idle-gpus",
+      "name": "Idle GPUs Available?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [500, 100]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/channels/active",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "get-active-channels",
+      "name": "Get Active Channels",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [700, 100]
+    },
+    {
+      "parameters": {
+        "functionCode": "const channels = $json.channels || [];\nconst batchSize = 25; // Generate 25 images per channel\nconst jobs = [];\n\nchannels.forEach(channel => {\n  const job = {\n    channel_id: channel.id,\n    channel_name: channel.name,\n    channel_type: channel.type,\n    prompt_template: channel.prompt_template,\n    negative_prompt: channel.negative_prompt,\n    batch_size: batchSize,\n    priority: channel.type === 'adult' ? 'high' : 'normal',\n    metadata: {\n      channel_type: channel.type,\n      safety_level: channel.safety_level,\n      platforms: channel.platforms\n    }\n  };\n  jobs.push(job);\n});\n\nreturn jobs;"
+      },
+      "id": "prepare-generation-jobs",
+      "name": "Prepare Generation Jobs",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [900, 100]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/generation/batch",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "jobs",
+              "value": "={{ JSON.stringify($json) }}"
+            }
+          ]
+        }
+      },
+      "id": "submit-generation-jobs",
+      "name": "Submit Generation Jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1100, 100]
+    },
+    {
+      "parameters": {
+        "webhookUri": "{{ $webhookUrl }}",
+        "options": {}
+      },
+      "id": "webhook-wait",
+      "name": "Wait for Generation",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [1300, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.status }}",
+              "operation": "equal",
+              "value2": "completed"
+            }
+          ]
+        }
+      },
+      "id": "generation-success-check",
+      "name": "Generation Successful?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1500, 100]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/images/ungraded",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "queryParameters": {
+            "parameters": [
+              {
+                "name": "batch_id",
+                "value": "={{ $json.batch_id }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "get-ungraded-images",
+      "name": "Get Ungraded Images",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1700, 100]
+    },
+    {
+      "parameters": {
+        "batch": {
+          "batch": {
+            "operations": [
+              {
+                "operation": "grade",
+                "options": {
+                  "adult_threshold": 0.03,
+                  "quality_threshold": 0.7,
+                  "aesthetic_threshold": 0.6
+                }
+              }
+            ]
+          }
+        },
+        "options": {
+          "splitIntoBatches": true,
+          "batch": {
+            "batchSize": 10
+          }
+        }
+      },
+      "id": "grade-images-batch",
+      "name": "Grade Images Batch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1900, 100]
+    },
+    {
+      "parameters": {
+        "functionCode": "const gradedImages = $json.graded_images || [];\nconst results = {\n  family_safe: [],\n  adult: [],\n  rejected: [],\n  nft_candidates: []\n};\n\ngradedImages.forEach(image => {\n  if (image.overall_score < 0.5) {\n    results.rejected.push(image);\n  } else if (image.adult_score > 0.03) {\n    results.adult.push(image);\n  } else {\n    results.family_safe.push(image);\n    \n    // NFT candidates - high quality, aesthetic, family safe\n    if (image.technical_score > 0.8 && image.aesthetic_score > 0.8 && image.adult_score < 0.01) {\n      results.nft_candidates.push(image);\n    }\n  }\n});\n\nreturn results;"
+      },
+      "id": "categorize-graded-images",
+      "name": "Categorize Graded Images",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [2100, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.family_safe.length }}",
+              "operation": "notEqual",
+              "value2": "0"
+            }
+          ]
+        }
+      },
+      "id": "family-images-check",
+      "name": "Family Images Available?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [2300, -200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.adult.length }}",
+              "operation": "notEqual",
+              "value2": "0"
+            }
+          ]
+        }
+      },
+      "id": "adult-images-check",
+      "name": "Adult Images Available?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [2300, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.nft_candidates.length }}",
+              "operation": "notEqual",
+              "value2": "0"
+            }
+          ]
+        }
+      },
+      "id": "nft-images-check",
+      "name": "NFT Candidates Available?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [2300, 400]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/platforms/distribute",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "images",
+                "value": "={{ JSON.stringify($json.family_safe) }}"
+              },
+              {
+                "name": "platforms",
+                "value": "[\"instagram\", \"facebook\", \"etsy\", \"shutterstock\"]"
+              },
+              {
+                "name": "content_type",
+                "value": "family_safe"
+              }
+            ]
+          }
+        }
+      },
+      "id": "distribute-family-images",
+      "name": "Distribute Family Images",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [2500, -300]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/platforms/distribute",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "images",
+                "value": "={{ JSON.stringify($json.adult) }}"
+              },
+              {
+                "name": "platforms",
+                "value": "[\"onlyfans\", \"fansly\", \"loyalfans\"]"
+              },
+              {
+                "name": "content_type",
+                "value": "adult"
+              }
+            ]
+          }
+        }
+      },
+      "id": "distribute-adult-images",
+      "name": "Distribute Adult Images",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [2500, 100]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/nft/evaluate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "candidates",
+                "value": "={{ JSON.stringify($json.nft_candidates) }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "evaluate-nft-candidates",
+      "name": "Evaluate NFT Candidates",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [2500, 400]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/stock/generate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "gpu_id",
+                "value": "={{ $json.gpu_id }}"
+              },
+              {
+                "name": "priority",
+                "value": "low"
+              }
+            ]
+          }
+        }
+      },
+      "id": "generate-stock-images",
+      "name": "Generate Stock Images (Idle Time)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [700, 400]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/lora/train",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "high_rated_images",
+                "value": "={{ JSON.stringify($json.family_safe.filter(img => img.overall_score > 0.8)) }}"
+              },
+              {
+                "name": "person_graded_filter",
+                "value": "true"
+              }
+            ]
+          }
+        }
+      },
+      "id": "train-lora-models",
+      "name": "Train LoRA Models",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [2700, -100]
+    },
+    {
+      "parameters": {
+        "channel": "waifu-alerts",
+        "text": "🎨 **Waifu Content Empire Update**\\n\\n✅ **Batch Generated**: {{ $json.batch_size }} images\\n📊 **Graded**: {{ $json.graded_count }} images\\n👨‍👩‍👧‍👦 **Family Safe**: {{ $json.family_safe.length }} images\\n🔞 **Adult**: {{ $json.adult.length }} images\\n💎 **NFT Candidates**: {{ $json.nft_candidates.length }} images\\n📱 **Platforms Updated**: {{ $json.platforms_updated.join(', ') }}\\n⚡ **GPU Utilization**: {{ $json.gpu_utilization }}%"
+      },
+      "id": "send-discord-notification",
+      "name": "Send Discord Notification",
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 1,
+      "position": [2700, 100]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/api/analytics/update",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "metrics",
+                "value": "={{ JSON.stringify({\n                  batch_id: $json.batch_id,\n                  total_generated: $json.batch_size,\n                  family_safe_count: $json.family_safe.length,\n                  adult_count: $json.adult.length,\n                  rejected_count: $json.rejected.length,\n                  nft_candidates: $json.nft_candidates.length,\n                  gpu_utilization: $json.gpu_utilization,\n                  processing_time: $json.processing_time\n                }) }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "update-analytics",
+      "name": "Update Analytics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [2900, 100]
+    }
+  ],
+  "connections": {
+    "cron-trigger": {
+      "main": [
+        [
+          {
+            "node": "get-gpu-status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get-gpu-status": {
+      "main": [
+        [
+          {
+            "node": "check-idle-gpus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check-idle-gpus": {
+      "main": [
+        [
+          {
+            "node": "get-active-channels",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "generate-stock-images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get-active-channels": {
+      "main": [
+        [
+          {
+            "node": "prepare-generation-jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "prepare-generation-jobs": {
+      "main": [
+        [
+          {
+            "node": "submit-generation-jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "submit-generation-jobs": {
+      "main": [
+        [
+          {
+            "node": "webhook-wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "webhook-wait": {
+      "main": [
+        [
+          {
+            "node": "generation-success-check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "generation-success-check": {
+      "main": [
+        [
+          {
+            "node": "get-ungraded-images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get-ungraded-images": {
+      "main": [
+        [
+          {
+            "node": "grade-images-batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "grade-images-batch": {
+      "main": [
+        [
+          {
+            "node": "categorize-graded-images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "categorize-graded-images": {
+      "main": [
+        [
+          {
+            "node": "family-images-check",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "adult-images-check",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "nft-images-check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "family-images-check": {
+      "main": [
+        [
+          {
+            "node": "distribute-family-images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "adult-images-check": {
+      "main": [
+        [
+          {
+            "node": "distribute-adult-images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "nft-images-check": {
+      "main": [
+        [
+          {
+            "node": "evaluate-nft-candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "distribute-family-images": {
+      "main": [
+        [
+          {
+            "node": "train-lora-models",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "distribute-adult-images": {
+      "main": [
+        [
+          {
+            "node": "send-discord-notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "evaluate-nft-candidates": {
+      "main": [
+        [
+          {
+            "node": "send-discord-notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "train-lora-models": {
+      "main": [
+        [
+          {
+            "node": "send-discord-notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "send-discord-notification": {
+      "main": [
+        [
+          {
+            "node": "update-analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "id": "waifu-content-empire-complete",
+  "tags": [
+    "waifu",
+    "content-generation",
+    "ai",
+    "automation",
+    "onlyfans",
+    "adult-content",
+    "nft",
+    "stock-images"
+  ]
+}
